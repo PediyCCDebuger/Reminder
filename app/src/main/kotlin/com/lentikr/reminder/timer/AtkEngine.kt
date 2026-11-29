@@ -536,7 +536,14 @@ class AtkEngine(private val context: Context) {
     )
   }
 
-  fun schedule(item: AtkItem) {
+  /**
+   * @param expiredAllowed 3.7.9：是否允许把「已无未来执行时间」的任务落库停用。
+   *   冷启动 / 回到首页 / 编辑保存后的重排程传 true（本次响铃已结束，可以停用）。
+   *   到点触发链路（AtkReceiver ACTION_FIRE / 前台服务 / 执行界面）必须传 false：
+   *   一次性任务在触发瞬间 nextMillis 归零属正常，此刻停用会让随后读取任务的前台服务
+   *   和执行界面认为「任务已停用」而 stopEverything()/finish()，导致「到点不响、APP 退出」。
+   */
+  fun schedule(item: AtkItem, expiredAllowed: Boolean = true) {
     val pi = fireIntent(item.id)
     // Drop stale alarms armed by previous builds (broadcast / service / activity flavours).
     for (old in legacyFireIntents(item.id)) runCatching { alarms.cancel(old) }
@@ -547,9 +554,7 @@ class AtkEngine(private val context: Context) {
     val ms = nextMillis(item)
     if (ms <= 0) {
       alarms.cancel(pi)
-      // 3.7.6：启用任务若已无任何未来执行时间（一次性任务执行完成、倒计时过期等），
-      // 自动置为未激活。所有触发后重排程路径都经过这里，集中处理避免遗漏。
-      if (shouldAutoDisableExpired(item, ms)) disableExpired(item)
+      if (shouldAutoDisableExpired(item, ms, expiredAllowed)) disableExpired(item)
       return
     }
     // 3.6.1：排程统一走 [setExactAlarm]，其主路径是 setAlarmClock（对齐 Smart Alarm-v2.7.7，
@@ -728,11 +733,15 @@ class AtkEngine(private val context: Context) {
 
   fun rescheduleAll() {
     val items = try { store.all() } catch (e: Exception) { emptyList() }
+    // 3.7.9：响铃期间（无论哪一种任务）都不允许自动停用。否则用户此时若在主界面发生
+    // 一次重排程（回到首页 / 时间变更广播），会把正在响的一次性任务落库停用，随后服务
+    // 与执行界面读到「已停用」而终止响铃——与触发链路里的同类隐患表现一致。
+    val ringing = AtkAlarmSound.isPlaying()
     var scheduled = 0
     for (item in items) {
       try {
         val before = nextMillis(item)
-        schedule(item)
+        schedule(item, expiredAllowed = !ringing)
         // 仅统计真正排上了（启用且下次时间有效）的任务，用于一行汇总，不打印任务名。
         if (item.enabled && before > 0) scheduled++
       } catch (e: Exception) { }

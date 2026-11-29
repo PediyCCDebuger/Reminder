@@ -153,6 +153,26 @@ class AtkModelTest {
   }
 
   @Test
+  fun firingPathNeverAutoDisablesExpiredOneShot() {
+    // 3.7.9 严重缺陷：一次性任务到点触发时 nextMillis 已归零，这正是本次触发的原因。
+    // 触发链路的重排程必须禁止落库停用，否则前台服务 / 执行界面读到 disabled 会直接终止。
+    val countdown = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_TARGET
+      rule.hourCycle = 1
+      rule.cdMinutes = 1
+      nextMs = System.currentTimeMillis() - 60_000L
+    }
+    assertTrue(countdown.enabled)
+    assertTrue(shouldAutoDisableExpired(countdown, 0L))              // 冷排程：允许停用
+    assertFalse(shouldAutoDisableExpired(countdown, 0L, false))      // 触发链路：禁止停用
+
+    val once = AtkItem.newAlarm(0, 0).apply { rule.mode = Rule.MODE_ONCE }
+    assertFalse(shouldAutoDisableExpired(once, 0L, false))
+    assertFalse(shouldAutoDisableExpired(once, 1L, false))
+    assertTrue(shouldAutoDisableExpired(once, 0L, true))
+  }
+
+  @Test
   fun expiredOneShotNeedsInactiveSaveWarningEvenIfDisabledOrNextMillisMisleading() {
     val now = LocalDateTime.of(2026, 11, 20, 9, 30)
     val once = AtkItem.newAlarm(0, 0).apply {

@@ -448,9 +448,19 @@ fun labelsOf(options: List<String>, selected: Set<Int>): String {
 /**
  * 3.7.6：排程时若启用任务已无任何未来执行时间，说明它已经彻底到期，
  * 必须自动改为未激活，避免首页仍显示绿色开关却永远不会响。
+ *
+ * 3.7.9（严重缺陷修复）：一次性任务（倒计时 / 指定日期）**到点触发的瞬间**
+ * `nextMillis` 就已经归零——这正是它本次触发的原因。此时若在排程里立即把任务
+ * 写库停用，随后才启动的前台服务 / 执行界面读到的是「已停用」，会走
+ * `stopEverything()` / `finish()`，表现就是「到点不响、解锁后 APP 直接退出」。
+ * 因此触发链路的重排程必须传入 `expiredAllowed=false`，只在冷启动 / 回到首页
+ * 这类「本次响铃已经结束」的排程里才允许自动停用。
  */
-fun shouldAutoDisableExpired(item: AtkItem, nextMillis: Long): Boolean =
-  item.enabled && nextMillis <= 0L
+fun shouldAutoDisableExpired(
+  item: AtkItem,
+  nextMillis: Long,
+  expiredAllowed: Boolean = true,
+): Boolean = expiredAllowed && item.enabled && nextMillis <= 0L
 
 /**
  * 3.7.7：保存一次性任务（指定日期 / 倒计时目标日期）时，如果指定日期早于今天，

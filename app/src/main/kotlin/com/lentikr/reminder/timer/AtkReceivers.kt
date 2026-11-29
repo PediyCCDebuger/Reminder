@@ -489,7 +489,8 @@ class AtkReceiver : BroadcastReceiver() {
           if (callMode != "无例外" && engine.isInCall()) {
             if (callMode == "停止执行") {
               AtkDiag.log(context, "触发: 通话中，按设置停止执行 id=$id")
-              engine.schedule(item)
+              // 3.7.9：触发链路禁止自动停用，避免本次响铃被随后读取的服务/界面判为已停用。
+              engine.schedule(item, expiredAllowed = false)
               engine.refreshNext()
               pending.finish()
               return
@@ -513,7 +514,10 @@ class AtkReceiver : BroadcastReceiver() {
           startAlarmService(context, engine, id, force, fromSnooze = false)
           AtkDiag.log(context, "全屏通知: 已交给前台服务挂载并直接拉起执行界面 id=$id")
           store.log(id, 1, item.name)
-          engine.schedule(item)
+          // 3.7.9 严重缺陷修复：到点触发时一次性任务的 nextMillis 已归零（本次触发的原因），
+          // 这里绝不能把任务落库停用——紧随其后的前台服务 / 执行界面读到 enabled=false 会
+          // 立刻 stopEverything()/finish()，正是「到点不响、解锁后 APP 直接退出」的根因。
+          engine.schedule(item, expiredAllowed = false)
           engine.refreshNext()
         }
         // 3.6.0：移除 2.5s 看门狗。直接拉起改由前台服务（处于前台的进程）同步完成，不再依赖被
@@ -804,7 +808,8 @@ class AtkAlarmActivity : ComponentActivity() {
     startAlarmService(item.id, faceForce.value)
     val engine = AtkEngine(this)
     runCatching { AtkStore(this).log(item.id, 1, item.name) }
-    runCatching { engine.schedule(item) }
+    // 3.7.9：执行界面回弹服务时的重排程禁止自动停用，避免本次响铃被中断。
+    runCatching { engine.schedule(item, expiredAllowed = false) }
     runCatching { engine.refreshNext() }
 
     // Back also terminates the current alarm, exactly like the 终止 button.

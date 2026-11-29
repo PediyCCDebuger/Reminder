@@ -246,7 +246,8 @@ class AtkAlarmService : Service() {
     AtkDiag.log(this, "svc: 已直接拉起执行界面 id=$id（FSI 仅兜底，全屏权限=${engine.canUseFullScreenIntent()}）")
 
     runCatching { AtkStore(this).log(id, 1, item.name) }
-    runCatching { engine.schedule(item) }
+    // 3.7.9：响铃中的重排程禁止自动停用，否则本次响铃会被判为已停用而中断。
+    runCatching { engine.schedule(item, expiredAllowed = false) }
     runCatching { engine.refreshNext() }
 
     // 3.6.5：电源键按下（act[25]）与自动贪睡（act[14]）。
