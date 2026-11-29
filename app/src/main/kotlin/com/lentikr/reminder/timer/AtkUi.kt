@@ -95,6 +95,8 @@ fun TimerApp() {
     var systemMenuOpen by remember { mutableStateOf(false) }
     var backupOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
+    // 3.8.0：清除崩溃日志后 +1，强制「关于软件」对话框重读 AtkCrash.last()，立即刷新显示。
+    var crashEpoch by remember { mutableIntStateOf(0) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
     var contextItem by remember { mutableStateOf<AtkItem?>(null) }
     var deleteTarget by remember { mutableStateOf<AtkItem?>(null) }
@@ -660,6 +662,8 @@ fun TimerApp() {
     }
 
     if (aboutOpen) {
+      // 读取 crashEpoch 只是为了在清除后触发重组，让下面的 AtkCrash.last() 重新取值。
+      @Suppress("UNUSED_VARIABLE") val crashRefresh = crashEpoch
       val crash = AtkCrash.last(context)
       AtkMessageDialog(
         title = "关于软件",
@@ -671,6 +675,12 @@ fun TimerApp() {
           "Android 12+ 请在「系统设置 → 服务状态」完成精确闹钟、通知、电池优化与全屏通知授权。" +
           (if (crash.isNotBlank()) "\n\n最近一次崩溃日志：\n$crash" else ""),
         onDismiss = { aboutOpen = false },
+        extraText = if (crash.isNotBlank()) "清除崩溃日志" else null,
+        onExtra = {
+          AtkCrash.clear(context)
+          crashEpoch++
+          toast(context, "崩溃日志已清除")
+        },
       )
     }
 

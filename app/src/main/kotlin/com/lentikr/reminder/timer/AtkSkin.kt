@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -510,21 +512,33 @@ fun AtkMessageDialog(
   confirmText: String = "知道了",
   onConfirm: () -> Unit = onDismiss,
   dismissText: String? = null,
+  /** 3.8.0：可选第三个按钮（如「清除崩溃日志」）；为 null 时完全不改变既有布局。 */
+  extraText: String? = null,
+  onExtra: () -> Unit = {},
 ) {
   Dialog(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().background(AtkSkin.lightPanel)) {
       AtkDialogTitle(title)
+      // 3.8.0：长文本（尤其是「关于软件」里 1200 字的崩溃日志）不能把底部按钮挤出屏幕，
+      // 否则「清除崩溃日志」按钮根本点不到。限高 + 可滚动，按钮始终固定在底部。
       Text(
         body,
         color = Color.Black,
         fontSize = 16.sp,
-        modifier = Modifier.padding(16.dp),
+        modifier = Modifier
+          .padding(16.dp)
+          .heightIn(max = 420.dp)
+          .verticalScroll(rememberScrollState()),
       )
       Row(Modifier.fillMaxWidth().background(Color(0xFFDDDDDD)).padding(8.dp)) {
         AtkPlainButton(confirmText, Modifier.weight(1f), onConfirm)
         if (dismissText != null) {
           Spacer(Modifier.width(8.dp))
           AtkPlainButton(dismissText, Modifier.weight(1f), onDismiss)
+        }
+        if (extraText != null) {
+          Spacer(Modifier.width(8.dp))
+          AtkPlainButton(extraText, Modifier.weight(1f), onExtra)
         }
       }
     }

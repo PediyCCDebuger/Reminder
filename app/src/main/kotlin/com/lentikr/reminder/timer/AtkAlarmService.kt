@@ -1,5 +1,6 @@
 package com.lentikr.reminder.timer
 
+import android.app.Notification
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import com.lentikr.reminder.R
 
 /**
  * Keeps a firing alarm alive while the screen is locked.
@@ -72,6 +74,12 @@ class AtkAlarmService : Service() {
     /** 3.7.3：静音时长到点后，服务还活着也要当作「全新一次响铃」重新挂载通知 / 振动 / 监听。 */
     const val EXTRA_FRESH_MOUNT = "svc_fresh_mount"
     private const val WAKE_TIMEOUT_MS = 20 * 60 * 1000L
+    /**
+     * 3.8.0：独立的「占位」前台通知 id，必须不同于闹钟通知（[AtkEngine.alarmNotificationId]）
+     * 与「下一次任务」常驻通知，否则进入真正响铃时 startForeground 会被当成「更新」而非新提醒，
+     * 全屏 intent 不再触发。这里用一个与 alarmNotificationId（910000+）不重叠的固定值。
+     */
+    private const val BOOTSTRAP_NOTIF_ID = ATK_FGS_BOOTSTRAP_NOTIF_ID
     // 3.6.5：自动贪睡剩余次数（按闹钟 id 保存，跨贪睡重响仍有效）。
     private val autoSnoozeLeft = mutableMapOf<Long, Int>()
   }
@@ -122,6 +130,16 @@ class AtkAlarmService : Service() {
       this,
       "svc: onStartCommand action=$action id=$id force=$force fromSnooze=$fromSnooze fresh=$freshMountReq",
     )
+
+    // 3.8.0（严重缺陷修复）：本服务由 startForegroundService() 启动（见 AtkReceivers /
+    // AtkAlarmActivity），Android 8+ 硬性要求启动后约 5 秒内必须调用一次 startForeground()，
+    // 否则系统抛 ForegroundServiceDidNotStartInTimeException 并杀进程。原实现只有在走完整条
+    // 响铃链路、成功进入 enterForeground() 时才挂通知；一旦在挂通知之前提前 return
+    // （读到任务已停用 / 任务读不到 / 界面已接管），就会超时闪退 —— 这正是「关于软件」里
+    // 2026-11-29 11:15:21 那条崩溃日志。这里在任何提前返回之前无条件挂一个静默占位通知，
+    // 确保契约被满足；真正响铃时 enterForeground() 会用独立 id 的闹钟通知替换它，
+    // stopEverything() 会一并移除占位通知。幂等：已在前台则跳过。
+    bootstrapForeground()
 
     if (action == ACTION_STOP || action == ACTION_SNOOZE) {
       stopEverything(startId)
@@ -550,6 +568,48 @@ class AtkAlarmService : Service() {
       }
     }
     return null to lastErr
+  }
+
+  /**
+   * 3.8.0：在 onStartCommand 最前面无条件挂一个**静默**占位通知，专门满足 Android 8+ 对
+   * startForegroundService() 的「约 5 秒内必须 startForeground()」契约。
+   *
+   * 使用 [BOOTSTRAP_NOTIF_ID]（与闹钟通知 id 不重叠），渠道走 CHANNEL_STATUS（DEFAULT、
+   * 无声无振动），因此占位期间不会误响铃 / 误亮屏 / 误弹全屏界面；用户最多在状态栏短暂看到
+   * 一个图标。真正的响铃路径随后由 [enterForeground] 用闹钟通知覆盖前台状态，提前 return
+   * 的路径由 [stopEverything] / [pauseOnly] 把前台通知移除。
+   *
+   * 幂等且永不抛异常：[foreground] 已为 true 时直接跳过；任何失败只写诊断日志，绝不打断
+   * 后续响铃链路 —— 这是提醒类 App 的关键，前台通知失败也不能让闹钟哑掉。
+   */
+  private fun bootstrapForeground() {
+    if (foreground) return
+    try {
+      val engine = AtkEngine(this)
+      engine.ensureChannel()
+      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Notification.Builder(this, AtkEngine.CHANNEL_STATUS)
+      } else {
+        @Suppress("DEPRECATION") Notification.Builder(this)
+      }
+      val notification = builder
+        .setSmallIcon(R.drawable.ic_atk_stat)
+        .setContentTitle("定时提醒")
+        .setContentText("准备中…")
+        .setOngoing(true)
+        .setAutoCancel(false)
+        .build()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        startForeground(BOOTSTRAP_NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+      } else {
+        startForeground(BOOTSTRAP_NOTIF_ID, notification)
+      }
+      foreground = true
+      AtkDiag.log(this, "svc: 占位前台通知已挂载（防 FGS 超时）")
+    } catch (e: Exception) {
+      // 绝不因为占位通知失败而中断响铃链路。
+      AtkDiag.log(this, "svc: 占位前台通知失败 ${e.javaClass.simpleName}: ${e.message}")
+    }
   }
 
   /**

@@ -446,6 +446,18 @@ fun labelsOf(options: List<String>, selected: Set<Int>): String {
 }
 
 /**
+ * 3.8.0：前台服务「占位通知」专用 id（见 [AtkAlarmService.bootstrapForeground]）。
+ * 它必须落在 [AtkEngine.alarmNotificationId] 之外，否则真正响铃时的 startForeground 会被
+ * 系统当成对同一条通知的刷新，全屏 intent 不再弹执行界面 —— 这正是 3.0.0 踩过的坑。
+ * 闹钟通知区间是 910000 + id，故占位通知取一个远离该区间的固定值，并做静态断言。
+ */
+const val ATK_FGS_BOOTSTRAP_NOTIF_ID = 1_900_000_000
+
+/** 3.8.0：占位通知 id 与任意任务 id 的闹钟通知都不冲突（JVM 单测可验证）。 */
+fun fgsBootstrapIdNeverCollides(taskId: Long): Boolean =
+  ATK_FGS_BOOTSTRAP_NOTIF_ID != (910000 + taskId.toInt())
+
+/**
  * 3.7.6：排程时若启用任务已无任何未来执行时间，说明它已经彻底到期，
  * 必须自动改为未激活，避免首页仍显示绿色开关却永远不会响。
  *

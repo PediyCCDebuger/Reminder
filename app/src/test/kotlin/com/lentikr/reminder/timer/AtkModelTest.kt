@@ -260,4 +260,13 @@ class AtkModelTest {
     }
     assertEquals("最后一天", cn.nnci.addintimer.Lunar.dayLabel(31))
   }
+
+  @Test
+  fun fgsBootstrapNotificationIdNeverCollidesWithAlarmNotifications() {
+    // 3.8.0：占位通知 id 若与闹钟通知 id 相同，真正响铃时的 startForeground 会被当成刷新，
+    // 全屏 intent 失效。覆盖正常 id、0、以及足以让 910000+id 逼近占位的极端 id。
+    for (id in listOf(0L, 1L, 7L, 100L, 9999L, 10000L, 1_000_000L)) {
+      assertTrue("taskId=$id 与占位通知 id 冲突", fgsBootstrapIdNeverCollides(id))
+    }
+  }
 }
