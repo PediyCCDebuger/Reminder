@@ -293,9 +293,16 @@ class AtkItem {
       Rule.MODE_LUNAR -> "[阴历] " +
         (if (r.lunarLeap == 1) "闰" else "") +
         Lunar.monthName(r.lunarMonth) + Lunar.dayLabel(r.lunarDay)
-      Rule.MODE_TARGET -> "[倒计] " + String.format(
-        Locale.CHINA, "%04d-%02d-%02d", r.ey, r.em, r.ed,
-      )
+      Rule.MODE_TARGET -> if (r.hourCycle != 0) {
+        // 3.8.1：「从现在开始」是一次性倒计时，执行靠 cdMinutes + 保存时刻锚点
+        // nextMs（见 nextMillis / 编辑页 onOk）。目标日期 ey/em/ed 不参与计算，
+        // 导入的旧任务里常残留 2020 之类日期，显示它会误导，改为显示倒计时分钟数。
+        "[倒计时] ${r.cdMinutes.coerceAtLeast(1)}分钟后"
+      } else {
+        "[倒计时] " + String.format(
+          Locale.CHINA, "%04d-%02d-%02d", r.ey, r.em, r.ed,
+        )
+      }
       else -> ""
     }
   } catch (e: Exception) {

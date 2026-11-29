@@ -262,6 +262,38 @@ class AtkModelTest {
   }
 
   @Test
+  fun countdownSummaryUsesMinutesInsteadOfStaleTargetDate() {
+    // 3.8.1：「从现在开始」倒计时靠 cdMinutes + 保存锚点执行，目标日期 ey/em/ed
+    // 是导入旧数据里遗留的过期值，绝不能出现在首页第二行或编辑页「当前规则」。
+    val fromNow = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_TARGET
+      rule.hourCycle = 1
+      rule.cdMinutes = 3
+      rule.ey = 2020; rule.em = 7; rule.ed = 3
+    }
+    assertEquals("[倒计时] 3分钟后", fromNow.summary())
+    assertTrue("倒计时摘要不应残留旧目标日期", !fromNow.summary().contains("2020"))
+    assertEquals(
+      "倒计时：从现在开始 3 分钟后（一次性）",
+      fromNow.rule.describe(),
+    )
+
+    // cdMinutes 为 0 时按至少 1 分钟显示，与原版保存逻辑一致。
+    fromNow.rule.cdMinutes = 0
+    assertEquals("[倒计时] 1分钟后", fromNow.summary())
+
+    // 「否 = 目标日期」才显示目标日期，标签为完整「倒计时」而非「倒计」。
+    val targetDate = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_TARGET
+      rule.hourCycle = 0
+      rule.ey = 2027; rule.em = 1; rule.ed = 8
+    }
+    assertEquals("[倒计时] 2027-01-08", targetDate.summary())
+    assertTrue(!targetDate.summary().contains("[倒计]"))
+    assertEquals("目标日期：2027-01-08（一次性）", targetDate.rule.describe())
+  }
+
+  @Test
   fun fgsBootstrapNotificationIdNeverCollidesWithAlarmNotifications() {
     // 3.8.0：占位通知 id 若与闹钟通知 id 相同，真正响铃时的 startForeground 会被当成刷新，
     // 全屏 intent 失效。覆盖正常 id、0、以及足以让 910000+id 逼近占位的极端 id。

@@ -177,6 +177,11 @@ public class Rule {
                 return "按阴历循环：每年 " + (lunarLeap == 1 ? "闰" : "")
                         + Lunar.monthName(lunarMonth) + Lunar.dayLabel(lunarDay);
             case MODE_TARGET:
+                // 3.8.1：「从现在开始」是一次性倒计时，靠 cdMinutes + 保存锚点执行，
+                // 目标日期 ey/em/ed 不参与；旧数据里常残留过期日期，不能显示它。
+                if (hourCycle != 0) {
+                    return "倒计时：从现在开始 " + Math.max(cdMinutes, 1) + " 分钟后（一次性）";
+                }
                 return String.format(Locale.CHINA, "目标日期：%04d-%02d-%02d（一次性）", ey, em, ed);
             default:
                 return "未知模式 " + mode;

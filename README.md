@@ -2,7 +2,7 @@
 
 本分支把 `lentikr/Reminder` 改造成 **AddinTimer 2.1G 定时部分的复刻**：界面按原版截图逐屏重做，数据格式与原版 `.atk` 备份 100% 兼容，调度层按当前 Android 重写（精确闹钟 + 通知 + 全屏提醒）。应用名与主页标题统一为 `Reminder`。
 
-**当前版本 3.8.0（`versionCode` 57）**。仓库的 `main` 与 `master` 两个分支内容一致 —— 3.7.1 起每个版本都会同步推送，主页（默认分支 `main`）显示的源码与说明始终是最新的。每个版本改了什么见 [CHANGELOG.md](CHANGELOG.md)，GitHub Release 的说明由该文件自动生成。
+**当前版本 3.8.1（`versionCode` 58）**。仓库的 `main` 与 `master` 两个分支内容一致 —— 3.7.1 起每个版本都会同步推送，主页（默认分支 `main`）显示的源码与说明始终是最新的。每个版本改了什么见 [CHANGELOG.md](CHANGELOG.md)，GitHub Release 的说明由该文件自动生成。
 
 原版 AddinTimer 2015 年停更，只声明了 `minSdkVersion=4`、没有 `targetSdkVersion`，Android 14+ 直接拒绝安装；菜单依赖硬件 MENU 键；也不会申请 Android 12 引入的 `SCHEDULE_EXACT_ALARM`。
 
