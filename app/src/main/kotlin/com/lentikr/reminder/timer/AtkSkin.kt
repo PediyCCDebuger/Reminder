@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -663,27 +663,64 @@ fun AtkLightDivider() {
   Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFD8D8D8)))
 }
 
+/**
+ * 3.8.2：底部标签栏两行内容的高度预算。
+ *
+ * 原实现把 Row 固定成 56.dp，每个标签里再叠放「emoji 图标 + 文字」两行。emoji 字体的
+ * ascender/descender 远高于普通字体，系统字体或显示尺寸稍一放大，Column 的实际高度就
+ * 超过 56.dp 减去上下 padding 后的 48.dp，第二行文字被挤出标签栏落到系统导航栏下面，
+ * 表现就是「常用 / 生活 / 纪念日 / 生日」下半截看不见。现在显式限定两行行高留出余量，
+ * 并把 Row 改为 heightIn(min = 56.dp)：字体再大也只会把标签栏整体撑高，不再裁字。
+ */
+object AtkTabBarSpec {
+  const val MinHeightDp = 56
+  const val VerticalPaddingDp = 4
+  const val IconLineHeightSp = 20
+  const val GapDp = 2
+  const val LabelLineHeightSp = 17
+
+  /** 两行内容在 1x 字体缩放下的名义高度。 */
+  val contentHeightDp: Int get() = IconLineHeightSp + GapDp + LabelLineHeightSp
+
+  /** 标签栏最小高度里真正留给内容的空间。 */
+  val usableHeightDp: Int get() = MinHeightDp - 2 * VerticalPaddingDp
+}
+
 /** Bottom tab strip: labels come from 管理标签 (editable names + icons, page 100 + index). */
 @Composable
 fun AtkTabBar(selected: Int, onSelect: (Int) -> Unit, tags: List<AtkTag> = AtkTags.DEFAULT) {
-  Row(Modifier.fillMaxWidth().height(56.dp).background(Color(0xFF0E0E0E))) {
+  Row(
+    Modifier
+      .fillMaxWidth()
+      .heightIn(min = AtkTabBarSpec.MinHeightDp.dp)
+      .background(Color(0xFF0E0E0E)),
+  ) {
     tags.forEachIndexed { i, tag ->
       val on = i == selected
       Box(
         Modifier
           .weight(1f)
-          .fillMaxHeight()
+          .defaultMinSize(minHeight = AtkTabBarSpec.MinHeightDp.dp)
           .background(if (on) AtkSkin.blueBar else AtkSkin.tabOff)
           .clickable { onSelect(i) }
-          .padding(vertical = 4.dp),
+          .padding(vertical = AtkTabBarSpec.VerticalPaddingDp.dp),
         contentAlignment = Alignment.Center,
       ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(tag.icon, fontSize = 18.sp, color = if (on) Color.White else Color(0xFFBDBDBD))
-          Spacer(Modifier.height(2.dp))
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          Text(
+            tag.icon,
+            fontSize = 18.sp,
+            lineHeight = AtkTabBarSpec.IconLineHeightSp.sp,
+            color = if (on) Color.White else Color(0xFFBDBDBD),
+          )
+          Spacer(Modifier.height(AtkTabBarSpec.GapDp.dp))
           Text(
             tag.name,
             fontSize = 13.sp,
+            lineHeight = AtkTabBarSpec.LabelLineHeightSp.sp,
             color = if (on) Color.White else Color(0xFFC8C8C8),
             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
