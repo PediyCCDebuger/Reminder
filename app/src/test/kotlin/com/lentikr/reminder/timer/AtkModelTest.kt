@@ -208,6 +208,34 @@ class AtkModelTest {
   }
 
   @Test
+  fun inactiveSaveWarningSurvivesInvalidLegacyDates() {
+    // 3.8.3：导入的旧版数据可能缺规则字段（指定日期 / 目标日期为 0）。此前
+    // needsInactiveSaveWarning 里的 LocalDate.of 没有保护，点「确定」直接抛异常，
+    // 本次编辑完全不落库——重启后任务消失。现在必须返回布尔值而不是抛异常。
+    val now = LocalDateTime.of(2026, 12, 5, 9, 30)
+    val onceAllZero = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_ONCE
+      rule.sy = 0; rule.sm = 0; rule.sd = 0
+    }
+    assertTrue(needsInactiveSaveWarning(onceAllZero, 0L, now))
+    assertTrue(needsInactiveSaveWarning(onceAllZero, 1L, now))
+
+    val targetAllZero = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_TARGET   // hourCycle=0：目标日期模式
+      rule.ey = 0; rule.em = 0; rule.ed = 0
+    }
+    assertTrue(needsInactiveSaveWarning(targetAllZero, 0L, now))
+    assertTrue(needsInactiveSaveWarning(targetAllZero, 1L, now))
+
+    // 月份越界同样不能崩（如手工导入的 13 月）。
+    val monthOverflow = AtkItem.newAlarm(0, 0).apply {
+      rule.mode = Rule.MODE_ONCE
+      rule.sy = 2026; rule.sm = 13; rule.sd = 11
+    }
+    assertTrue(needsInactiveSaveWarning(monthOverflow, 0L, now))
+  }
+
+  @Test
   fun yearMonthSummaryShowsConcreteDayInsteadOfOnlyMonth() {
     val item = AtkItem.newAlarm(0, 0).apply {
       rule.mode = Rule.MODE_YEAR_MONTH

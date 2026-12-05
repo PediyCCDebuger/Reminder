@@ -137,6 +137,13 @@ fun TimerApp() {
     fun saveTask(item: AtkItem, askActivation: Boolean = true) {
       tab = item.pageIndex()
       store.save(item)
+      // 3.8.3：把每次落库写进诊断日志（id + 规则摘要 + 全库条数）。用户反馈过「新建的任务
+      // 重启后消失」——有了这行，下一次直接能从权限自检 → 诊断日志证明「到底存没存进去」。
+      AtkDiag.log(
+        context,
+        "保存任务: id=${item.id} ${item.summary()} " +
+          "激活=${if (item.enabled) "是" else "否"} 全库${store.count()}条",
+      )
       refresh()
       screen = Screen.LIST
       if (askActivation && !item.enabled) activateTarget = item
@@ -302,7 +309,12 @@ fun TimerApp() {
           onLongClick = { item -> contextItem = item },
           onContextMenu = { item -> contextItem = item },
           onExecute = { id -> engine.fireNow(id) },
-          onToggle = { id, on -> store.setEnabled(id, on); refresh() },
+          onToggle = { id, on ->
+            store.setEnabled(id, on)
+            // 3.8.3：激活开关也是一次落库，同样留痕，便于区分「手动停用」与「到期自动停用」。
+            AtkDiag.log(context, "切换激活: id=$id -> ${if (on) "是" else "否"}")
+            refresh()
+          },
           onSelectMode = { on ->
             selectionMode = on
             if (!on) selectedIds = emptySet()
@@ -498,6 +510,14 @@ fun TimerApp() {
               val copy = AtkItem.parse(-1L, item.param())
               copy.id = -1L
               val id = store.save(copy)
+              // 3.8.3：参考新建会立刻按原任务内容落库一条新记录（含原日期与激活状态），
+              // 之后的编辑只有点了「确定」才会写回。把这一点写进诊断日志，方便事后追溯
+              // 「复制出来的任务去哪了」一类问题。
+              AtkDiag.log(
+                context,
+                "参考新建: 由 id=${item.id} 复制出新任务 id=$id" +
+                  "（内容与原任务相同，改动需在编辑页点「确定」才会保存）",
+              )
               refresh()
               editingId = id
               preset = 0
@@ -526,11 +546,17 @@ fun TimerApp() {
     deleteTarget?.let { item ->
       AtkMessageDialog(
         title = "删除条目",
-        body = "确定删除「${item.name}」？",
+        // 3.8.3：正文带上规则摘要和时间。参考新建产生的任务与原任务同名，只显示名称时
+        // 极易删错行——把「[指定] 2026-12-02 · 08:00」这类信息亮出来，删的是哪条一目了然。
+        body = "确定删除「${item.name}」？\n${item.summary()} · " +
+          String.format(java.util.Locale.CHINA, "%02d:%02d", item.hour, item.minute) +
+          "\n\n删除后无法恢复。",
         onDismiss = { deleteTarget = null },
         confirmText = "删除",
         onConfirm = {
           engine.cancel(item.id)
+          // 3.8.3：删除也进诊断日志；若再次出现「任务不见了」，日志能证明是何时删的哪条。
+          AtkDiag.log(context, "删除任务: id=${item.id} ${item.summary()}")
           store.delete(item.id)
           refresh()
           deleteTarget = null
@@ -647,6 +673,8 @@ fun TimerApp() {
             var c = 0
             for (id in selectedIds) {
               engine.cancel(id)
+              // 3.8.3：与单条删除一致，批量删除也逐条留痕。
+              AtkDiag.log(context, "批量删除: id=$id")
               store.delete(id)
               c++
             }

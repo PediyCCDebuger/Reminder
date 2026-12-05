@@ -497,10 +497,19 @@ fun needsInactiveSaveWarning(
   if (r.mode != Rule.MODE_ONCE && r.mode != Rule.MODE_TARGET) return false
   // 倒计时「从现在开始」由保存时刻重新锚定，指定日期字段不参与。
   if (r.mode == Rule.MODE_TARGET && r.hourCycle != 0) return false
-  val date = if (r.mode == Rule.MODE_ONCE) {
-    LocalDate.of(r.sy, r.sm, r.sd)
-  } else {
-    LocalDate.of(r.ey, r.em, r.ed)
+  // 3.8.3：LocalDate.of 必须在 try 内。导入的旧版数据可能缺规则字段（如目标日期为 0），
+  // 此前它把异常直接抛给保存入口，「确定」一点就崩、本次编辑完全不落库——重启后任务
+  // 自然找不到，表现为「新建的任务退出 APP 再进来就没有了」。
+  val date = try {
+    if (r.mode == Rule.MODE_ONCE) {
+      LocalDate.of(r.sy, r.sm, r.sd)
+    } else {
+      LocalDate.of(r.ey, r.em, r.ed)
+    }
+  } catch (e: Exception) {
+    // 3.8.3：非法日期（0 / 越界月日）不可能匹配任何未来时间，视作「已无未来执行时间」，
+    // 走提示对话框由用户决定，绝不把异常抛给保存入口。
+    return true
   }
   val dateInPast = try { date.isBefore(after.toLocalDate()) } catch (e: Exception) { false }
   return dateInPast || nextMillis <= 0L
