@@ -63,6 +63,20 @@ private data class ChoiceState(
   val onPick: (Int) -> Unit,
 )
 
+/** 3.8.4：提前提醒预设值，与 AtkOptions.ADVANCE_DAYS 前 6 项一一对应。 */
+private val ADVANCE_PRESETS = listOf(0, 1, 3, 7, 15, 30)
+
+private fun advanceChoiceIndex(days: Int): Int {
+  val d = Rule.clampAdvance(days)
+  val i = ADVANCE_PRESETS.indexOf(d)
+  return if (i >= 0) i else ADVANCE_PRESETS.size
+}
+
+private fun advanceLabel(days: Int): String {
+  val d = Rule.clampAdvance(days)
+  return if (d <= 0) "不提前" else "提前${d}天"
+}
+
 private data class MultiState(
   val title: String,
   val options: List<String>,
@@ -325,6 +339,28 @@ private fun TimeTab(draft: AtkItem, change: (() -> Unit) -> Unit) {
           )
         }
       }
+    }
+
+    // 3.8.4：生日 / 纪念日提前提醒（按年月、按阴历、指定日期）
+    if (Rule.supportsAdvance(r.mode)) {
+      AtkSpinnerRow("提前提醒", advanceLabel(r.advanceDays)) {
+        choice = ChoiceState(
+          "提前提醒", AtkOptions.ADVANCE_DAYS, advanceChoiceIndex(r.advanceDays),
+        ) { v ->
+          if (v == AtkOptions.ADVANCE_DAYS.lastIndex) {
+            input = InputState("提前天数（1–60）", r.advanceDays.toString(), numeric = true) { s ->
+              change { r.advanceDays = (s.toIntOrNull() ?: 1).coerceIn(1, 60) }
+            }
+          } else {
+            change { r.advanceDays = ADVANCE_PRESETS[v] }
+          }
+        }
+      }
+      Text(
+        "提前 N 天与生日 / 纪念日当天各响一次。",
+        color = AtkSkin.sub, fontSize = 12.sp,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+      )
     }
 
     AtkSection("时循环设置")

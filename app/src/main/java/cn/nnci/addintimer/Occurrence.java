@@ -20,7 +20,15 @@ public final class Occurrence {
         return d.getDayOfWeek().getValue() % 7;
     }
 
+    /** 3.8.4：提前提醒 = 提前 N 天当天与生日 / 纪念日当天各响一次。
+     *  即「当天命中原规则」或「当天 + N 天命中原规则」；农历跨月、闰月、大小月、月末都自然正确。 */
     public static boolean matches(Rule r, LocalDate d) {
+        if (matchesCore(r, d)) return true;
+        int adv = r.effectiveAdvanceDays();
+        return adv > 0 && matchesCore(r, d.plusDays(adv));
+    }
+
+    private static boolean matchesCore(Rule r, LocalDate d) {
         switch (r.mode) {
             case Rule.MODE_WEEK:
                 return has(r.weekdays, weekIndex(d));

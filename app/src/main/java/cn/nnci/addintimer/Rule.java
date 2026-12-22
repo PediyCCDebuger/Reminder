@@ -45,6 +45,9 @@ public class Rule {
     public int endEnable;                        // 24 y
     public int cycleMinutes = 60;                // 25 z
     public int cycleEndH = 23, cycleEndM = 59;   // 26,27 A,B
+    /** 3.8.4 扩展：提前 N 天提醒（仅按年月 / 按阴历 / 指定日期生效，0=不提前）。
+     *  作为第 29 项追加在规则串末尾，仅 >0 时写出；旧 28 项规则串解析为 0。 */
+    public int advanceDays;                      // 28 扩展
 
     public Rule() {
         java.time.LocalDate n = java.time.LocalDate.now();
@@ -54,8 +57,8 @@ public class Rule {
 
     public static Rule parse(String s) {
         String[] p = (s == null ? "" : s).split("#", -1);
-        String[] v = new String[28];
-        for (int i = 0; i < 28; i++) v[i] = i < p.length ? p[i] : "";
+        String[] v = new String[29];
+        for (int i = 0; i < v.length; i++) v[i] = i < p.length ? p[i] : "";
         Rule r = new Rule();
         r.mode = i(v[0]);
         r.weekdays = v[1];
@@ -74,10 +77,25 @@ public class Rule {
         r.exclDays = v[23];
         r.endEnable = i(v[24]); r.cycleMinutes = i(v[25]);
         r.cycleEndH = i(v[26]); r.cycleEndM = i(v[27]);
+        r.advanceDays = clampAdvance(i(v[28]));
         if (r.interval <= 0) r.interval = 1;
         if (r.lunarMonth < 1) r.lunarMonth = 1;
         if (r.lunarDay < 1) r.lunarDay = 1;
         return r;
+    }
+
+    /** 提前天数统一约束在 0..60，避免异常值让 Occurrence 扫描越过合理范围。 */
+    public static int clampAdvance(int days) {
+        return Math.max(0, Math.min(60, days));
+    }
+
+    /** 仅按年月 / 按阴历 / 指定日期支持提前提醒；其余模式一律忽略该字段。 */
+    public static boolean supportsAdvance(int mode) {
+        return mode == MODE_YEAR_MONTH || mode == MODE_LUNAR || mode == MODE_ONCE;
+    }
+
+    public int effectiveAdvanceDays() {
+        return supportsAdvance(mode) ? clampAdvance(advanceDays) : 0;
     }
 
     private static int i(String s) {
@@ -115,7 +133,8 @@ public class Rule {
         return out;
     }
 
-    /** 生成与原版完全兼容的 28 项规则串 */
+    /** 生成与原版兼容的规则串：前 28 项逐字节一致，仅启用提前提醒时追加第 29 项。
+     *  原版按固定下标读取前 28 项，会忽略末尾扩展项，故导出文件仍可被原版打开。 */
     public String serialize() {
         Object[] a = new Object[28];
         a[0] = mode; a[1] = weekdays;
@@ -132,6 +151,8 @@ public class Rule {
             if (k > 0) sb.append('#');
             sb.append(a[k]);
         }
+        int adv = effectiveAdvanceDays();
+        if (adv > 0) sb.append('#').append(adv);
         return sb.toString();
     }
 
@@ -140,7 +161,8 @@ public class Rule {
             case MODE_WEEK:
                 return "按周循环：" + String.join("、", labels(weekdays, WEEK_CN));
             case MODE_ONCE:
-                return String.format(Locale.CHINA, "指定日期：%04d-%02d-%02d（一次性）", sy, sm, sd);
+                return String.format(Locale.CHINA, "指定日期：%04d-%02d-%02d（一次性）", sy, sm, sd)
+                        + advanceSuffix();
             case MODE_DAYS: {
                 String s = String.format(Locale.CHINA, "按天循环：每 %d 天（基准 %04d-%02d-%02d）",
                         interval, by, bm, bd);
@@ -163,7 +185,7 @@ public class Rule {
                         nth.append(ns[k] == 4 ? "最后" : "第" + (ns[k] + 1));
                     }
                     return "按年月循环（指周计算）：" + mons + " 的 " + nth + "个 "
-                            + String.join("、", labels(nthWeekday, WEEK_CN));
+                            + String.join("、", labels(nthWeekday, WEEK_CN)) + advanceSuffix();
                 }
                 StringBuilder days = new StringBuilder();
                 int[] ds = list(monthDays);
@@ -171,11 +193,11 @@ public class Rule {
                     if (k > 0) days.append("、");
                     days.append(ds[k] + 1);
                 }
-                return "按年月循环（按天计算）：" + mons + " 的 " + days + " 号";
+                return "按年月循环（按天计算）：" + mons + " 的 " + days + " 号" + advanceSuffix();
             }
             case MODE_LUNAR:
                 return "按阴历循环：每年 " + (lunarLeap == 1 ? "闰" : "")
-                        + Lunar.monthName(lunarMonth) + Lunar.dayLabel(lunarDay);
+                        + Lunar.monthName(lunarMonth) + Lunar.dayLabel(lunarDay) + advanceSuffix();
             case MODE_TARGET:
                 // 3.8.1：「从现在开始」是一次性倒计时，靠 cdMinutes + 保存锚点执行，
                 // 目标日期 ey/em/ed 不参与；旧数据里常残留过期日期，不能显示它。
@@ -186,6 +208,11 @@ public class Rule {
             default:
                 return "未知模式 " + mode;
         }
+    }
+
+    private String advanceSuffix() {
+        int adv = effectiveAdvanceDays();
+        return adv > 0 ? "（提前 " + adv + " 天与当天各提醒）" : "";
     }
 
     /** 编辑界面用的模式参数提示 */

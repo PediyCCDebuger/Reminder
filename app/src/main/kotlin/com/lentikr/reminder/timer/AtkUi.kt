@@ -696,7 +696,7 @@ fun TimerApp() {
       AtkMessageDialog(
         title = "关于软件",
         body = "Reminder ${com.lentikr.reminder.BuildConfig.VERSION_NAME} · AddinTimer 定时部分复刻版\n" +
-          "数据格式与 AddinTimer 2.1G 完全一致，可导入 / 导出 .atk 备份。\n" +
+          "完全兼容 AddinTimer 备份文件 .atk 格式，可导入 AddinTimer 备份数据。\n" +
           "导入时逐字节保留激活状态与分类，不自动启用任何任务。\n" +
           "首次启动载入 18 条原版示例任务（默认全部未激活）；参数设置以原版截图为准。\n" +
           "标题栏「多选」可勾选多条任务，批量移动分类或批量删除。\n" +

@@ -30,6 +30,8 @@ object AtkOptions {
     "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十", "最后一天",
   )
   val HOUR_LOOP_ENABLE = listOf("不启用", "启用")
+  // 3.8.4：生日 / 纪念日提前提醒天数（最后一项为自定义 1–60 天）
+  val ADVANCE_DAYS = listOf("不提前", "提前1天", "提前3天", "提前7天", "提前15天", "提前30天", "自定义")
 
   // "其他设置" on the 时间设置 tab
   val ACT_TIP = listOf("无通知立即执行", "倒计时等待通知")
@@ -270,7 +272,7 @@ class AtkItem {
       }
       Rule.MODE_ONCE -> "[指定] " + String.format(
         Locale.CHINA, "%04d-%02d-%02d", r.sy, r.sm, r.sd,
-      )
+      ) + advanceSuffix(r)
       Rule.MODE_DAYS -> "[按天] " + if (r.interval <= 1) "每天" else "每 ${r.interval} 天"
       Rule.MODE_YEAR_MONTH -> {
         // 3.7.8：原版列表会把具体日期一起显示出来。只显示月份时，像「8月8日」这种
@@ -288,11 +290,11 @@ class AtkItem {
             if (d == 30 || d == 31) "月末" else "${d + 1}日"
           }
         }
-        "[按月] " + monthText + detail
+        "[按月] " + monthText + detail + advanceSuffix(r)
       }
       Rule.MODE_LUNAR -> "[阴历] " +
         (if (r.lunarLeap == 1) "闰" else "") +
-        Lunar.monthName(r.lunarMonth) + Lunar.dayLabel(r.lunarDay)
+        Lunar.monthName(r.lunarMonth) + Lunar.dayLabel(r.lunarDay) + advanceSuffix(r)
       Rule.MODE_TARGET -> if (r.hourCycle != 0) {
         // 3.8.1：「从现在开始」是一次性倒计时，执行靠 cdMinutes + 保存时刻锚点
         // nextMs（见 nextMillis / 编辑页 onOk）。目标日期 ey/em/ed 不参与计算，
@@ -307,6 +309,12 @@ class AtkItem {
     }
   } catch (e: Exception) {
     ""
+  }
+
+  /** 3.8.4：首页列表摘要末尾标出提前天数，避免同名生日任务分不清。 */
+  private fun advanceSuffix(r: Rule): String {
+    val days = r.effectiveAdvanceDays()
+    return if (days > 0) " · 提前${days}天" else ""
   }
 
   fun param(): String {
@@ -511,6 +519,7 @@ fun needsInactiveSaveWarning(
     // 走提示对话框由用户决定，绝不把异常抛给保存入口。
     return true
   }
+  // 3.8.4：开启提前提醒后当天仍会再响一次，因此过期判断仍以目标日期为准（而非提前日）。
   val dateInPast = try { date.isBefore(after.toLocalDate()) } catch (e: Exception) { false }
   return dateInPast || nextMillis <= 0L
 }
